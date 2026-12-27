@@ -14,6 +14,31 @@
         body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #f8fafc; }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
         .animate-fade-in { animation: fadeIn 0.35s ease-out forwards; }
+        @media print {
+            html, body {
+                width: 58mm !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+            }
+            header, main, #qris-payment-modal, #qr-ticket-modal, #cancel-booking-modal, #refund-guide-modal, #toast-container {
+                display: none !important;
+            }
+            #thermal-receipt-print {
+                display: block !important;
+                position: static !important;
+                width: 58mm !important;
+                max-width: 58mm !important;
+                padding: 2mm 3mm !important;
+                margin: 0 !important;
+                background: #ffffff !important;
+                color: #000000 !important;
+                font-family: 'Courier New', Courier, monospace !important;
+                font-size: 11px !important;
+                line-height: 1.3 !important;
+            }
+            @page { size: 58mm auto; margin: 0; }
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -268,6 +293,9 @@
                 <button type="button" id="btn-download-qr" onclick="downloadTicketQR()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2.5 rounded-xl text-xs transition-all flex items-center justify-center gap-1.5">
                     <i class="ph-bold ph-download-simple text-sm"></i> Unduh Barcode
                 </button>
+                <button type="button" id="btn-print-ticket" onclick="printBookingTicket()" class="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-semibold py-2.5 rounded-xl text-xs transition-all flex items-center justify-center gap-1.5">
+                    <i class="ph-bold ph-printer text-sm"></i> Cetak
+                </button>
                 <button type="button" onclick="closeTicketModal()" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white font-semibold py-2.5 rounded-xl text-xs transition-all">
                     Tutup
                 </button>
@@ -316,6 +344,8 @@
             <button type="button" onclick="closeRefundGuideModal()" class="w-full bg-sky-600 hover:bg-sky-500 text-white font-semibold py-2.5 rounded-xl text-xs transition-all">Mengerti &amp; Tutup</button>
         </div>
     </div>
+
+    <div id="thermal-receipt-print" class="hidden"></div>
 
     <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2"></div>
 
@@ -729,6 +759,100 @@
             `;
             const modal = document.getElementById('qr-ticket-modal');
             modal.classList.remove('hidden'); modal.classList.add('flex');
+        }
+
+        function printThermalReceipt(data) {
+            const container = document.getElementById('thermal-receipt-print');
+            if (!container) return;
+
+            const items = Array.isArray(data.items) ? data.items : [];
+            const itemsHtml = items.map(item => `
+                <div style="display:flex;justify-content:space-between;gap:6px;margin-bottom:2px;">
+                    <span style="flex:1;word-break:break-word;">${item.label || '-'}</span>
+                    <span style="white-space:nowrap;font-weight:bold;">${formatRupiah(item.price || 0)}</span>
+                </div>
+            `).join('');
+
+            const qrBlockHtml = data.qrDataUrl
+                ? `
+                <div style="text-align:center;margin:6px 0;">
+                    <img src="${data.qrDataUrl}" alt="Barcode Booking" style="width:140px;height:140px;display:inline-block;" />
+                    ${data.qrCodeText ? `<div style="font-size:8px;word-break:break-all;margin-top:3px;">${data.qrCodeText}</div>` : ''}
+                </div>
+                `
+                : '';
+
+            container.innerHTML = `
+                <div style="text-align:center;margin-bottom:6px;">
+                    <div style="font-size:14px;font-weight:bold;letter-spacing:0.5px;">MELISA PLAY STATION</div>
+                    <div style="font-size:10px;">Rental PS 3, PS 4 &amp; Kantin</div>
+                    <div style="font-size:9px;margin-top:2px;">${new Date().toLocaleString('id-ID', { timeZone: 'Asia/Makassar' })} WITA</div>
+                </div>
+                <div style="border-top:1px dashed #000;margin:6px 0;"></div>
+                <div style="font-size:10px;line-height:1.4;">
+                    ${data.kodeBooking ? `<div><strong>Kode:</strong> #${data.kodeBooking}</div>` : ''}
+                    <div><strong>Nama:</strong> ${data.nama || '-'}</div>
+                    ${data.noHp ? `<div><strong>No. WA:</strong> ${data.noHp}</div>` : ''}
+                    <div><strong>Loket:</strong> ${data.loket || '-'}</div>
+                    <div><strong>Konsol:</strong> ${data.konsol || '-'}</div>
+                    <div><strong>Status:</strong> ${data.status || '-'}</div>
+                    ${data.tanggal ? `<div><strong>Tanggal:</strong> ${data.tanggal}</div>` : ''}
+                    <div><strong>Mulai:</strong> ${data.waktuMulai || '-'}</div>
+                    <div><strong>Durasi:</strong> ${data.durasi || '-'}</div>
+                    ${data.sisaWaktu ? `<div><strong>Sisa:</strong> ${data.sisaWaktu}</div>` : ''}
+                </div>
+                ${qrBlockHtml}
+                <div style="border-top:1px dashed #000;margin:6px 0;"></div>
+                <div style="font-size:10px;">
+                    ${itemsHtml}
+                </div>
+                <div style="border-top:1px dashed #000;margin:6px 0;"></div>
+                <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:bold;">
+                    <span>${data.totalLabel || 'TOTAL'}</span>
+                    <span>${formatRupiah(data.total || 0)}</span>
+                </div>
+                <div style="border-top:1px dashed #000;margin:8px 0 4px;"></div>
+                <div style="text-align:center;font-size:9px;font-weight:bold;">${data.footerNote || 'Terima kasih telah bermain!'}</div>
+            `;
+
+            window.print();
+        }
+
+        function printBookingTicket() {
+            if (!lastCreatedBooking) return;
+            const b = lastCreatedBooking;
+            const qrCanvas = document.querySelector('#ticket-qr-canvas canvas');
+            const qrImg = document.querySelector('#ticket-qr-canvas img');
+            let qrDataUrl = '';
+            if (qrCanvas) {
+                try { qrDataUrl = qrCanvas.toDataURL('image/png'); } catch (e) {}
+            } else if (qrImg && qrImg.src) {
+                qrDataUrl = qrImg.src;
+            }
+
+            const totalHarga = b.totalHarga || Math.round((TARIF_PS[b.jenisPS] || 0) * (b.jam || 1));
+            const dpNominal = b.dpNominal || Math.round(totalHarga * 0.5);
+
+            printThermalReceipt({
+                kodeBooking: b.kodeBooking,
+                nama: b.nama,
+                noHp: b.noHp || '-',
+                loket: b.loket,
+                konsol: b.jenisPS,
+                status: 'BOOKING - DP 50% LUNAS',
+                tanggal: b.tanggal,
+                waktuMulai: `${b.jamMulai} WITA`,
+                durasi: formatDurasi(b.jam),
+                qrDataUrl,
+                qrCodeText: b.qrCode,
+                items: [
+                    { label: `Total Tarif (${formatDurasi(b.jam)})`, price: totalHarga },
+                    { label: 'DP Booking 50% (Lunas)', price: dpNominal }
+                ],
+                totalLabel: 'DP DIBAYAR',
+                total: dpNominal,
+                footerNote: 'BARCODE 1X PAKAI • HARAP DISIMPAN'
+            });
         }
 
         function downloadTicketQR() {
