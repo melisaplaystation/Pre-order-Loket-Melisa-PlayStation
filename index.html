@@ -20,6 +20,8 @@
                 margin: 0 !important;
                 padding: 0 !important;
                 background: #ffffff !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
             }
             header, main, #qris-payment-modal, #qr-ticket-modal, #cancel-booking-modal, #refund-guide-modal, #toast-container {
                 display: none !important;
@@ -35,7 +37,16 @@
                 color: #000000 !important;
                 font-family: 'Courier New', Courier, monospace !important;
                 font-size: 11px !important;
+                font-weight: bold !important;
                 line-height: 1.3 !important;
+            }
+            #thermal-receipt-print img {
+                display: block !important;
+                margin: 0 auto !important;
+                image-rendering: -webkit-optimize-contrast !important;
+                image-rendering: crisp-edges !important;
+                image-rendering: pixelated !important;
+                -ms-interpolation-mode: nearest-neighbor !important;
             }
             @page { size: 58mm auto; margin: 0; }
         }
@@ -745,7 +756,14 @@
 
             const qrCanvas = document.getElementById('ticket-qr-canvas');
             qrCanvas.innerHTML = '';
-            new QRCode(qrCanvas, { text: b.qrCode, width: 180, height: 180, colorDark: '#0f172a', colorLight: '#ffffff' });
+            new QRCode(qrCanvas, {
+                text: b.qrCode,
+                width: 180,
+                height: 180,
+                colorDark: '#000000',
+                colorLight: '#ffffff',
+                correctLevel: QRCode.CorrectLevel.H
+            });
             document.getElementById('ticket-qr-text').textContent = b.qrCode;
             document.getElementById('ticket-details').innerHTML = `
                 <div class="flex justify-between"><span class="text-slate-400">Kode Booking</span><strong class="text-indigo-300 font-mono">#${b.kodeBooking}</strong></div>
@@ -761,13 +779,71 @@
             modal.classList.remove('hidden'); modal.classList.add('flex');
         }
 
+        function generateSharpQrDataUrl(text, size = 512) {
+            return new Promise((resolve) => {
+                if (!text) { resolve(''); return; }
+                const tempWrap = document.createElement('div');
+                tempWrap.style.position = 'fixed';
+                tempWrap.style.left = '-9999px';
+                tempWrap.style.top = '-9999px';
+                tempWrap.style.background = '#ffffff';
+                document.body.appendChild(tempWrap);
+
+                try {
+                    new QRCode(tempWrap, {
+                        text: String(text),
+                        width: size,
+                        height: size,
+                        colorDark: '#000000',
+                        colorLight: '#ffffff',
+                        correctLevel: QRCode.CorrectLevel.H
+                    });
+                } catch (e) {
+                    tempWrap.remove();
+                    resolve('');
+                    return;
+                }
+
+                setTimeout(() => {
+                    try {
+                        const c = tempWrap.querySelector('canvas');
+                        if (c) {
+                            // Tambahkan margin putih (quiet zone) agar mudah di-scan di kertas thermal 58mm
+                            const pad = Math.round(size * 0.06);
+                            const out = document.createElement('canvas');
+                            out.width = c.width + pad * 2;
+                            out.height = c.height + pad * 2;
+                            const ctx = out.getContext('2d');
+                            ctx.fillStyle = '#ffffff';
+                            ctx.fillRect(0, 0, out.width, out.height);
+                            ctx.imageSmoothingEnabled = false;
+                            ctx.drawImage(c, pad, pad);
+                            const dataUrl = out.toDataURL('image/png');
+                            tempWrap.remove();
+                            resolve(dataUrl);
+                            return;
+                        }
+                        const img = tempWrap.querySelector('img');
+                        if (img && img.src) {
+                            const src = img.src;
+                            tempWrap.remove();
+                            resolve(src);
+                            return;
+                        }
+                    } catch (e) {}
+                    tempWrap.remove();
+                    resolve('');
+                }, 60);
+            });
+        }
+
         function printThermalReceipt(data) {
             const container = document.getElementById('thermal-receipt-print');
             if (!container) return;
 
             const items = Array.isArray(data.items) ? data.items : [];
             const itemsHtml = items.map(item => `
-                <div style="display:flex;justify-content:space-between;gap:6px;margin-bottom:2px;">
+                <div style="display:flex;justify-content:space-between;gap:6px;margin-bottom:2px;font-weight:bold;color:#000;">
                     <span style="flex:1;word-break:break-word;">${item.label || '-'}</span>
                     <span style="white-space:nowrap;font-weight:bold;">${formatRupiah(item.price || 0)}</span>
                 </div>
@@ -775,21 +851,21 @@
 
             const qrBlockHtml = data.qrDataUrl
                 ? `
-                <div style="text-align:center;margin:6px 0;">
-                    <img src="${data.qrDataUrl}" alt="Barcode Booking" style="width:140px;height:140px;display:inline-block;" />
-                    ${data.qrCodeText ? `<div style="font-size:8px;word-break:break-all;margin-top:3px;">${data.qrCodeText}</div>` : ''}
+                <div style="text-align:center;margin:8px 0;background:#ffffff;padding:4px 0;">
+                    <img id="thermal-qr-img" src="${data.qrDataUrl}" alt="Barcode Booking" style="width:160px;height:160px;display:block;margin:0 auto;image-rendering:pixelated;image-rendering:crisp-edges;" />
+                    ${data.qrCodeText ? `<div style="font-size:8px;font-weight:bold;color:#000;word-break:break-all;margin-top:4px;letter-spacing:0.2px;">${data.qrCodeText}</div>` : ''}
                 </div>
                 `
                 : '';
 
             container.innerHTML = `
-                <div style="text-align:center;margin-bottom:6px;">
+                <div style="text-align:center;margin-bottom:6px;color:#000;">
                     <div style="font-size:14px;font-weight:bold;letter-spacing:0.5px;">MELISA PLAY STATION</div>
-                    <div style="font-size:10px;">Rental PS 3, PS 4 &amp; Kantin</div>
-                    <div style="font-size:9px;margin-top:2px;">${new Date().toLocaleString('id-ID', { timeZone: 'Asia/Makassar' })} WITA</div>
+                    <div style="font-size:10px;font-weight:bold;">Rental PS 3, PS 4 &amp; Kantin</div>
+                    <div style="font-size:9px;font-weight:bold;margin-top:2px;">${new Date().toLocaleString('id-ID', { timeZone: 'Asia/Makassar' })} WITA</div>
                 </div>
                 <div style="border-top:1px dashed #000;margin:6px 0;"></div>
-                <div style="font-size:10px;line-height:1.4;">
+                <div style="font-size:10px;line-height:1.4;font-weight:bold;color:#000;">
                     ${data.kodeBooking ? `<div><strong>Kode:</strong> #${data.kodeBooking}</div>` : ''}
                     <div><strong>Nama:</strong> ${data.nama || '-'}</div>
                     ${data.noHp ? `<div><strong>No. WA:</strong> ${data.noHp}</div>` : ''}
@@ -803,56 +879,86 @@
                 </div>
                 ${qrBlockHtml}
                 <div style="border-top:1px dashed #000;margin:6px 0;"></div>
-                <div style="font-size:10px;">
+                <div style="font-size:10px;color:#000;">
                     ${itemsHtml}
                 </div>
                 <div style="border-top:1px dashed #000;margin:6px 0;"></div>
-                <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:bold;">
+                <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:bold;color:#000;">
                     <span>${data.totalLabel || 'TOTAL'}</span>
                     <span>${formatRupiah(data.total || 0)}</span>
                 </div>
                 <div style="border-top:1px dashed #000;margin:8px 0 4px;"></div>
-                <div style="text-align:center;font-size:9px;font-weight:bold;">${data.footerNote || 'Terima kasih telah bermain!'}</div>
+                <div style="text-align:center;font-size:9px;font-weight:bold;color:#000;">${data.footerNote || 'Terima kasih telah bermain!'}</div>
             `;
 
-            window.print();
+            const doPrint = () => {
+                setTimeout(() => { window.print(); }, 100);
+            };
+
+            const qrImgEl = document.getElementById('thermal-qr-img');
+            if (qrImgEl && !qrImgEl.complete) {
+                let printed = false;
+                const finish = () => { if (!printed) { printed = true; doPrint(); } };
+                qrImgEl.onload = finish;
+                qrImgEl.onerror = finish;
+                setTimeout(finish, 400);
+            } else {
+                doPrint();
+            }
         }
 
-        function printBookingTicket() {
+        async function printBookingTicket() {
             if (!lastCreatedBooking) return;
             const b = lastCreatedBooking;
-            const qrCanvas = document.querySelector('#ticket-qr-canvas canvas');
-            const qrImg = document.querySelector('#ticket-qr-canvas img');
-            let qrDataUrl = '';
-            if (qrCanvas) {
-                try { qrDataUrl = qrCanvas.toDataURL('image/png'); } catch (e) {}
-            } else if (qrImg && qrImg.src) {
-                qrDataUrl = qrImg.src;
+            const printBtn = document.getElementById('btn-print-ticket');
+            const origHtml = printBtn ? printBtn.innerHTML : '';
+            if (printBtn) {
+                printBtn.disabled = true;
+                printBtn.innerHTML = '<i class="ph-bold ph-spinner animate-spin text-sm"></i> Menyiapkan...';
             }
 
-            const totalHarga = b.totalHarga || Math.round((TARIF_PS[b.jenisPS] || 0) * (b.jam || 1));
-            const dpNominal = b.dpNominal || Math.round(totalHarga * 0.5);
+            try {
+                // Selalu generate ulang barcode booking (bukan QRIS bayar) beresolusi tinggi 512px hitam pekat
+                let qrDataUrl = await generateSharpQrDataUrl(b.qrCode, 512);
+                if (!qrDataUrl) {
+                    const qrCanvas = document.querySelector('#ticket-qr-canvas canvas');
+                    const qrImg = document.querySelector('#ticket-qr-canvas img');
+                    if (qrCanvas) {
+                        try { qrDataUrl = qrCanvas.toDataURL('image/png'); } catch (e) {}
+                    } else if (qrImg && qrImg.src) {
+                        qrDataUrl = qrImg.src;
+                    }
+                }
 
-            printThermalReceipt({
-                kodeBooking: b.kodeBooking,
-                nama: b.nama,
-                noHp: b.noHp || '-',
-                loket: b.loket,
-                konsol: b.jenisPS,
-                status: 'BOOKING - DP 50% LUNAS',
-                tanggal: b.tanggal,
-                waktuMulai: `${b.jamMulai} WITA`,
-                durasi: formatDurasi(b.jam),
-                qrDataUrl,
-                qrCodeText: b.qrCode,
-                items: [
-                    { label: `Total Tarif (${formatDurasi(b.jam)})`, price: totalHarga },
-                    { label: 'DP Booking 50% (Lunas)', price: dpNominal }
-                ],
-                totalLabel: 'DP DIBAYAR',
-                total: dpNominal,
-                footerNote: 'BARCODE 1X PAKAI • HARAP DISIMPAN'
-            });
+                const totalHarga = b.totalHarga || Math.round((TARIF_PS[b.jenisPS] || 0) * (b.jam || 1));
+                const dpNominal = b.dpNominal || Math.round(totalHarga * 0.5);
+
+                printThermalReceipt({
+                    kodeBooking: b.kodeBooking,
+                    nama: b.nama,
+                    noHp: b.noHp || '-',
+                    loket: b.loket,
+                    konsol: b.jenisPS,
+                    status: 'BOOKING - DP 50% LUNAS',
+                    tanggal: b.tanggal,
+                    waktuMulai: `${b.jamMulai} WITA`,
+                    durasi: formatDurasi(b.jam),
+                    qrDataUrl,
+                    qrCodeText: b.qrCode,
+                    items: [
+                        { label: `Total Tarif (${formatDurasi(b.jam)})`, price: totalHarga },
+                        { label: 'DP Booking 50% (Lunas)', price: dpNominal }
+                    ],
+                    totalLabel: 'DP DIBAYAR',
+                    total: dpNominal,
+                    footerNote: 'BARCODE 1X PAKAI • HARAP DISIMPAN'
+                });
+            } finally {
+                if (printBtn) {
+                    printBtn.disabled = false;
+                    printBtn.innerHTML = origHtml;
+                }
+            }
         }
 
         function downloadTicketQR() {
