@@ -16,12 +16,21 @@
         .animate-fade-in { animation: fadeIn 0.35s ease-out forwards; }
         @media print {
             html, body {
+                display: block !important;
                 width: 58mm !important;
+                height: auto !important;
+                min-height: 0 !important;
+                max-height: fit-content !important;
                 margin: 0 !important;
                 padding: 0 !important;
+                overflow: hidden !important;
                 background: #ffffff !important;
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
+            }
+            /* Sembunyikan semua elemen selain struk thermal agar tidak mendorong halaman */
+            body > *:not(#thermal-receipt-print) {
+                display: none !important;
             }
             header, main, #qris-payment-modal, #qr-ticket-modal, #cancel-booking-modal, #refund-guide-modal, #toast-container {
                 display: none !important;
@@ -31,6 +40,8 @@
                 position: static !important;
                 width: 58mm !important;
                 max-width: 58mm !important;
+                height: auto !important;
+                min-height: 0 !important;
                 padding: 2mm 3mm !important;
                 margin: 0 !important;
                 background: #ffffff !important;
@@ -39,6 +50,15 @@
                 font-size: 11px !important;
                 font-weight: bold !important;
                 line-height: 1.3 !important;
+                box-sizing: border-box !important;
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+                page-break-after: avoid !important;
+                break-after: avoid !important;
+            }
+            #thermal-receipt-print * {
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
             }
             #thermal-receipt-print img {
                 display: block !important;
@@ -48,7 +68,10 @@
                 image-rendering: pixelated !important;
                 -ms-interpolation-mode: nearest-neighbor !important;
             }
-            @page { size: 58mm auto; margin: 0; }
+            @page {
+                size: 58mm auto;
+                margin: 0mm !important;
+            }
         }
     </style>
 </head>
